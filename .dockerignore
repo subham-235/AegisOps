@@ -1,0 +1,13 @@
+# Root build context ignore list (used by client/Dockerfile gateway build)
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+**/.git
+client/dist
+server
+worker
+docs
+load-tests
+.DS_Store
+Thumbs.db

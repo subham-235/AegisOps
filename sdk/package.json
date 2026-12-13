@@ -1,0 +1,22 @@
+{
+  "name": "aegisops-sdk",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js ESM SDK for reporting microservice exceptions and alerts to AegisOps",
+  "type": "module",
+  "exports": "./src/index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node test-sdk.js",
+    "demo": "node example-app.js"
+  },
+  "keywords": [
+    "aegisops",
+    "incident-response",
+    "observability",
+    "error-tracking",
+    "sre"
+  ]
+}
