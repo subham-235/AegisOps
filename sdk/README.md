@@ -16,7 +16,7 @@ import {
 
 initAegisOps({
   apiKey: process.env.AEGISOPS_API_KEY, // aegis_live_...
-  baseUrl: 'http://localhost:8080',
+  baseUrl: '[http://localhost:8080](https://aegisops-gold.vercel.app/)',
   service: 'checkout-service',
   captureUncaught: true,
 });
