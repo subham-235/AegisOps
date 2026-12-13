@@ -89,25 +89,25 @@ sequenceDiagram
     participant SRE as "ADMIN / RESPONDER (War Room)"
 
     App->>API: POST /api/v1/ingest (Idempotency-Key sdk_sha256)
-    API-->>App: 202 Accepted { jobId } (<15ms)
+    API-->>App: 202 Accepted with jobId (under 15ms)
     Worker->>Worker: Deduplicate & Open Incident (pg_advisory_xact_lock + FOR UPDATE)
     Worker->>Mail: Enqueue INCIDENT_OPENED (SET NX EX 3600 lock)
-    Mail-->>SRE: Paged Email (Opted-in ADMIN & RESPONDER only; VIEWER excluded)
+    Mail-->>SRE: Paged Email (Opted-in ADMIN & RESPONDER only, VIEWER excluded)
 
-    Worker->>Worker: Check Neon pgvector Semantic LLM Cache (>= 0.90 over 7d)
+    Worker->>Worker: Check Neon pgvector Semantic LLM Cache (sim >= 0.90 over 7d)
     alt Cache Miss
         Worker->>Groq: ReAct Loop (max 5 steps) + Stream AI_AGENT_STEP
         Groq->>Worker: Hybrid RAG Runbooks, Deployments, Correlated Errors, Velocity
         Worker-->>SRE: Socket.io Live Trace + Diagnosis + HITL Card (PENDING_APPROVAL)
     end
 
-    SRE->>API: POST /api/v1/incidents/:id/messages ("@aegis how do I verify?")
+    SRE->>API: POST /api/v1/incidents/:id/messages (@aegis how do I verify?)
     API-->>SRE: Grounded Copilot Reply + Cited RRF Chunks
 
     SRE->>API: POST /api/v1/incidents/:id/actions/:actionId/approve
     API->>Worker: Execute Action + Version Check (FOR UPDATE) + audit_logs
     SRE->>API: PATCH /api/v1/incidents/:id/status (RESOLVED)
-    API->>Worker: Enqueue ai-postmortem -> Generate & Index POSTMORTEM in runbook_chunks
+    API->>Worker: Enqueue ai-postmortem and index POSTMORTEM in runbook_chunks
 ```
 
 ---
