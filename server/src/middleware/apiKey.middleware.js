@@ -8,18 +8,37 @@ import { AppError } from './error.middleware.js';
 // alert ingestion doesn't query PostgreSQL on every single incoming HTTP request.
 const API_KEY_CACHE_TTL_SECONDS = 60;
 
+async function isOrgSuspendedCached(orgId) {
+  if (redis.status !== 'ready') return false;
+  try {
+    const flag = await redis.get(prefixKey(`org:suspended:${orgId}`));
+    return flag === '1';
+  } catch {
+    return false;
+  }
+}
+
+function sendSuspendedResponse(res) {
+  return res.status(403).json({
+    success: false,
+    code: 'WORKSPACE_SUSPENDED',
+    error: 'Workspace suspended by platform administrator',
+    message: 'Workspace suspended by platform administrator',
+  });
+}
+
 /**
  * Authenticates machine-to-machine requests using the `x-api-key` header.
- * We will attach this middleware to `POST /api/v1/ingest` on Day 5.
  *
  * Flow:
  *   1. Extract `x-api-key` header (401 if missing).
  *   2. Compute SHA-256 `keyHash` and check Redis at `aegisops:apikey:<keyHash>`.
- *   3. On cache hit, attach `req.orgId` & `req.apiKeyId` immediately (<2ms).
- *   4. On cache miss, query PostgreSQL `api_keys`, cache active keys for 60s,
+ *   3. On cache hit, verify `aegisops:org:suspended:<orgId>` is not active; return 403 if suspended.
+ *   4. On cache miss, query PostgreSQL `api_keys` joined with `organizations` (`is_suspended`),
+ *      reject suspended tenants immediately with HTTP 403, cache active keys for 60s,
  *      attach tenant context, and fire a non-blocking `last_used_at` update.
  */
-export async function requireApiKey(req, _res, next) {
+export async function requireApiKey(req, res, next) {
   const rawHeader = req.headers['x-api-key'];
   const rawKey = typeof rawHeader === 'string' ? rawHeader.trim() : '';
 
@@ -30,27 +49,33 @@ export async function requireApiKey(req, _res, next) {
   const keyHash = hashApiKey(rawKey);
   const cacheKey = prefixKey(`apikey:${keyHash}`);
 
-  // 1. Fast path: check Redis Cloud cache first
-  try {
-    const cachedRaw = await redis.get(cacheKey);
-    if (cachedRaw) {
-      const cached = JSON.parse(cachedRaw);
-      req.orgId = cached.orgId;
-      req.apiKeyId = cached.id;
-      return next();
+  // 1. Fast path: check Redis Cloud cache first when client is ready
+  if (redis.status === 'ready') {
+    try {
+      const cachedRaw = await redis.get(cacheKey);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (await isOrgSuspendedCached(cached.orgId)) {
+          return sendSuspendedResponse(res);
+        }
+        req.orgId = cached.orgId;
+        req.apiKeyId = cached.id;
+        return next();
+      }
+    } catch (cacheErr) {
+      // Graceful degradation: if Redis briefly hiccups, fall back to PostgreSQL
+      logger.warn('apiKey', 'Redis cache lookup failed; falling back to PostgreSQL', {
+        message: cacheErr.message,
+      });
     }
-  } catch (cacheErr) {
-    // Graceful degradation: if Redis briefly hiccups, fall back to PostgreSQL
-    logger.warn('apiKey', 'Redis cache lookup failed; falling back to PostgreSQL', {
-      message: cacheErr.message,
-    });
   }
 
-  // 2. Cache miss: verify against PostgreSQL
+  // 2. Cache miss: verify key and workspace suspension status in PostgreSQL
   const result = await query(
-    `SELECT id, org_id, is_active
-     FROM api_keys
-     WHERE key_hash = $1
+    `SELECT k.id, k.org_id, k.is_active, o.is_suspended
+     FROM api_keys k
+     INNER JOIN organizations o ON o.id = k.org_id
+     WHERE k.key_hash = $1
      LIMIT 1;`,
     [keyHash]
   );
@@ -60,18 +85,31 @@ export async function requireApiKey(req, _res, next) {
     return next(new AppError(401, 'Invalid or revoked API key'));
   }
 
+  if (keyRow.is_suspended) {
+    if (redis.status === 'ready') {
+      try {
+        await redis.set(prefixKey(`org:suspended:${keyRow.org_id}`), '1', 'EX', 300);
+      } catch {
+        // Ignore cache failure; PostgreSQL source of truth already enforced 403 below
+      }
+    }
+    return sendSuspendedResponse(res);
+  }
+
   // 3. Populate Redis cache for 60s so subsequent bursts avoid Postgres
-  try {
-    await redis.set(
-      cacheKey,
-      JSON.stringify({ id: keyRow.id, orgId: keyRow.org_id }),
-      'EX',
-      API_KEY_CACHE_TTL_SECONDS
-    );
-  } catch (cacheErr) {
-    logger.warn('apiKey', 'Failed to cache API key in Redis', {
-      message: cacheErr.message,
-    });
+  if (redis.status === 'ready') {
+    try {
+      await redis.set(
+        cacheKey,
+        JSON.stringify({ id: keyRow.id, orgId: keyRow.org_id }),
+        'EX',
+        API_KEY_CACHE_TTL_SECONDS
+      );
+    } catch (cacheErr) {
+      logger.warn('apiKey', 'Failed to cache API key in Redis', {
+        message: cacheErr.message,
+      });
+    }
   }
 
   req.orgId = keyRow.org_id;

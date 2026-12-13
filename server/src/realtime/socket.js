@@ -10,7 +10,6 @@ const REALTIME_EVENTS_CHANNEL = prefixKey('realtime:events');
 const SOCKET_ADAPTER_PREFIX = `${env.REDIS_KEY_PREFIX}socket.io`;
 
 let io = null;
-let pubClient = null;
 let subClient = null;
 let workerSubClient = null;
 
@@ -41,14 +40,13 @@ export async function initSocketServer(httpServer) {
     },
   });
 
-  // Duplicate our existing ioredis client cleanly so we reuse connection options
-  // while keeping dedicated pub/sub sockets as required by Redis Pub/Sub mode.
-  pubClient = redis.duplicate();
+  // Reuse the shared `redis` client for publishing while creating dedicated
+  // duplicated sockets only for Redis subscriber mode (`subClient`, `workerSubClient`),
+  // saving 1 TCP connection per API container toward Redis Cloud's shared cap.
   subClient = redis.duplicate();
   workerSubClient = redis.duplicate();
 
   for (const [label, client] of [
-    ['socket:pub', pubClient],
     ['socket:sub', subClient],
     ['socket:workerSub', workerSubClient],
   ]) {
@@ -58,7 +56,7 @@ export async function initSocketServer(httpServer) {
   }
 
   io.adapter(
-    createAdapter(pubClient, subClient, {
+    createAdapter(redis, subClient, {
       key: SOCKET_ADAPTER_PREFIX,
     })
   );
@@ -215,12 +213,10 @@ export async function closeSocketServer() {
 
   await Promise.allSettled([
     safeCloseRedisClient(workerSubClient),
-    safeCloseRedisClient(pubClient),
     safeCloseRedisClient(subClient),
   ]);
 
   workerSubClient = null;
-  pubClient = null;
   subClient = null;
   logger.info('socket', 'Socket.io & Redis Pub/Sub clients closed');
 }

@@ -30,6 +30,7 @@ export const env = {
   INGEST_RATE_LIMIT_WINDOW_MS: Number(process.env.INGEST_RATE_LIMIT_WINDOW_MS) || 60_000,
   GROQ_API_KEY: process.env.GROQ_API_KEY?.trim() || '',
   GROQ_MODEL: process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile',
+  SUPER_ADMIN_EMAILS: process.env.SUPER_ADMIN_EMAILS?.trim() || '',
 };
 
 /**

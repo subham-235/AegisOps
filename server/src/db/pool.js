@@ -132,6 +132,17 @@ export async function withTransaction(callback) {
 }
 
 /**
+ * Idempotently guarantees recently introduced core columns exist even when an
+ * API replica boots against an already-migrated PostgreSQL database.
+ */
+export async function ensureCoreSchemaColumns() {
+  await query(`
+    ALTER TABLE organizations
+      ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT FALSE;
+  `);
+}
+
+/**
  * Gracefully drains all active and idle PostgreSQL connections on server exit.
  */
 export async function closePool() {

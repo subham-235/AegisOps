@@ -10,6 +10,7 @@ import {
   KeyRound,
   LogOut,
   Search,
+  ShieldAlert,
   Terminal,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -34,7 +35,7 @@ export function CommandPalette({
   onOpenChange,
   incidents: controlledIncidents = [],
 }) {
-  const { isAuthenticated, logout } = useAuth();
+  const { isAuthenticated, user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [internalOpen, setInternalOpen] = useState(false);
@@ -190,6 +191,20 @@ export function CommandPalette({
               </span>
               <span className="font-mono-tabular text-[10px] text-zinc-500">/settings</span>
             </Command.Item>
+
+            {user?.isSuperAdmin && (
+              <Command.Item
+                value="platform control plane super admin root tenants queues"
+                onSelect={() => runAction(() => navigate('/super-admin'))}
+                className="flex cursor-pointer items-center justify-between px-3 py-2 text-xs text-zinc-200"
+              >
+                <span className="flex items-center gap-2.5">
+                  <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
+                  Platform Control Plane
+                </span>
+                <span className="font-mono-tabular text-[10px] text-rose-400">/super-admin</span>
+              </Command.Item>
+            )}
           </Command.Group>
 
           <Command.Group heading="Quick Actions">

@@ -74,6 +74,38 @@ redis.on('close', () => {
 });
 
 /**
+ * Executes a Redis operation on latency-sensitive HTTP request paths with an
+ * immediate readiness check and bounded timeout.
+ *
+ * WHY THIS HELPER EXISTS:
+ * BullMQ requires `enableOfflineQueue: true` and `maxRetriesPerRequest: null` on
+ * the shared `ioredis` client so background queue calls survive transient drops.
+ * Without a timeout guard, HTTP handlers (like `/auth/login`, `/auth/logout`, or
+ * `/ingest`) would wait indefinitely inside `ioredis` until NGINX hits a 504.
+ */
+export async function runRedisCommand(fn, timeoutMs = 1500) {
+  if (redis.status !== 'ready') {
+    throw new Error(`Redis not ready (status: ${redis.status})`);
+  }
+
+  let timerId = null;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => fn(redis)),
+      new Promise((_, reject) => {
+        timerId = setTimeout(() => {
+          reject(new Error(`Redis command timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+  }
+}
+
+/**
  * Gracefully closes the Redis connection during server shutdown without hanging
  * if the socket is already disconnected.
  */

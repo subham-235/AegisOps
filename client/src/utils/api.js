@@ -50,6 +50,8 @@ async function parseJsonSafe(res) {
   }
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
+
 async function refreshAccessToken() {
   if (inFlightRefreshPromise) {
     return inFlightRefreshPromise;
@@ -61,11 +63,21 @@ async function refreshAccessToken() {
       throw new ApiError(401, 'NO_REFRESH_TOKEN', 'Session expired. Please log in again.');
     }
 
-    const res = await fetch('/api/v1/auth/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: stored.refreshToken }),
-    });
+    let res;
+    try {
+      res = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: stored.refreshToken }),
+        signal: AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS),
+      });
+    } catch (err) {
+      const message =
+        err?.name === 'TimeoutError'
+          ? 'Session refresh timed out. Please log in again.'
+          : 'Network error while refreshing session.';
+      throw new ApiError(504, 'REQUEST_TIMEOUT', message);
+    }
 
     const data = await parseJsonSafe(res);
     if (!res.ok || !data?.accessToken) {
@@ -91,8 +103,10 @@ async function refreshAccessToken() {
 
 const SKIP_REFRESH_PATHS = new Set([
   '/api/v1/auth/login',
+  '/api/v1/auth/register',
   '/api/v1/auth/register-org',
   '/api/v1/auth/refresh',
+  '/api/v1/auth/logout',
 ]);
 
 /**
@@ -100,7 +114,10 @@ const SKIP_REFRESH_PATHS = new Set([
  * Automatically injects the Bearer access token and performs a single
  * transparent /api/v1/auth/refresh retry on 401 token expiration.
  */
-export async function apiRequest(path, { method = 'GET', body, headers = {} } = {}) {
+export async function apiRequest(
+  path,
+  { method = 'GET', body, headers = {}, signal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = {}
+) {
   const executeFetch = async (overrideToken = null) => {
     const stored = getStoredAuth();
     const token = overrideToken ?? stored?.accessToken;
@@ -113,11 +130,24 @@ export async function apiRequest(path, { method = 'GET', body, headers = {} } = 
       requestHeaders.Authorization = `Bearer ${token}`;
     }
 
-    const res = await fetch(path, {
-      method,
-      headers: requestHeaders,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    let res;
+    try {
+      res = await fetch(path, {
+        method,
+        headers: requestHeaders,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: signal ?? AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      if (err?.name === 'TimeoutError') {
+        throw new ApiError(
+          504,
+          'REQUEST_TIMEOUT',
+          'Server request timed out. Please retry in a moment.'
+        );
+      }
+      throw err;
+    }
     const data = await parseJsonSafe(res);
     return { res, data };
   };

@@ -4,9 +4,11 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 
 import { query, withTransaction } from '../db/pool.js';
-import { prefixKey, redis } from '../db/redis.js';
+import { prefixKey, runRedisCommand } from '../db/redis.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { AppError } from '../middleware/error.middleware.js';
+import { logger } from '../utils/logger.js';
+import { isSuperAdminEmail } from '../utils/superAdmin.js';
 import {
   hashesMatch,
   hashRefreshToken,
@@ -71,6 +73,7 @@ function formatUser(row) {
     name: row.name,
     email: row.email,
     role: row.role,
+    isSuperAdmin: isSuperAdminEmail(row.email),
     emailNotificationsEnabled:
       row.email_notifications_enabled !== undefined
         ? Boolean(row.email_notifications_enabled)
@@ -96,7 +99,20 @@ function formatOrg(row) {
 async function storeRefreshToken(userId, refreshToken) {
   const key = prefixKey(`refresh:${userId}`);
   const tokenHash = hashRefreshToken(refreshToken);
-  await redis.set(key, tokenHash, 'EX', REFRESH_TOKEN_TTL_SECONDS);
+
+  try {
+    // Bounded Redis write so brief Redis Cloud reconnects never stall login or
+    // registration until NGINX throws a 60s 504 Gateway Timeout.
+    await runRedisCommand(
+      (client) => client.set(key, tokenHash, 'EX', REFRESH_TOKEN_TTL_SECONDS),
+      1500
+    );
+  } catch (err) {
+    logger.warn('auth', 'Could not store refresh token in Redis Cloud; continuing login', {
+      userId,
+      message: err.message,
+    });
+  }
 }
 
 /**
@@ -377,7 +393,24 @@ router.post('/refresh', async (req, res) => {
   const { refreshToken } = refreshSchema.parse(req.body);
 
   const decoded = verifyRefreshToken(refreshToken);
-  const storedHash = await redis.get(prefixKey(`refresh:${decoded.userId}`));
+
+  let storedHash;
+  try {
+    storedHash = await runRedisCommand(
+      (client) => client.get(prefixKey(`refresh:${decoded.userId}`)),
+      1500
+    );
+  } catch (err) {
+    logger.warn('auth', 'Redis Cloud unavailable during session refresh', {
+      userId: decoded.userId,
+      message: err.message,
+    });
+    throw new AppError(
+      503,
+      'Authentication store is temporarily reconnecting. Please retry in a moment.',
+      'AUTH_STORE_UNAVAILABLE'
+    );
+  }
 
   if (!storedHash || !hashesMatch(storedHash, hashRefreshToken(refreshToken))) {
     throw new AppError(401, 'Refresh token is invalid or has been revoked');
@@ -416,7 +449,17 @@ router.post('/refresh', async (req, res) => {
  * from Redis Cloud and recording USER_LOGOUT in audit_logs.
  */
 router.post('/logout', requireAuth, async (req, res) => {
-  await redis.del(prefixKey(`refresh:${req.user.userId}`));
+  try {
+    await runRedisCommand(
+      (client) => client.del(prefixKey(`refresh:${req.user.userId}`)),
+      1500
+    );
+  } catch (err) {
+    logger.warn('auth', 'Redis Cloud unavailable during refresh token revocation', {
+      userId: req.user.userId,
+      message: err.message,
+    });
+  }
 
   await query(
     `INSERT INTO audit_logs (org_id, actor_id, action, entity_type, entity_id, details)

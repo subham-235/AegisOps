@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   apiRequest,
   clearStoredAuth,
@@ -11,6 +11,7 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [auth, setAuth] = useState(() => getStoredAuth());
+  const syncedTokenRef = useRef(null);
 
   useEffect(() => {
     registerAuthHandlers({
@@ -22,6 +23,30 @@ export function AuthProvider({ children }) {
       },
     });
   }, []);
+
+  useEffect(() => {
+    const token = auth?.accessToken;
+    if (!token || syncedTokenRef.current === token) return;
+    syncedTokenRef.current = token;
+
+    apiRequest('/api/v1/auth/me')
+      .then((data) => {
+        if (!data?.user) return;
+        setAuth((prev) => {
+          if (!prev) return prev;
+          const nextAuth = {
+            ...prev,
+            user: data.user,
+            organization: data.organization || prev.organization,
+          };
+          setStoredAuth(nextAuth);
+          return nextAuth;
+        });
+      })
+      .catch(() => {
+        // Non-blocking profile sync for freshly deployed fields like isSuperAdmin
+      });
+  }, [auth?.accessToken]);
 
   const persistSession = useCallback((sessionData) => {
     const nextAuth = {

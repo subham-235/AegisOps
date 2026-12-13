@@ -25,14 +25,18 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- Top-level tenant boundary. Nearly every business table references org_id so
 -- one customer's incidents, alerts, and runbooks remain isolated from another's.
 CREATE TABLE IF NOT EXISTS organizations (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name        TEXT NOT NULL,
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name         TEXT NOT NULL,
     -- URL-safe unique identifier (e.g. "acme-corp")
-    slug        TEXT NOT NULL UNIQUE,
+    slug         TEXT NOT NULL UNIQUE,
+    is_suspended BOOLEAN NOT NULL DEFAULT FALSE,
     -- TIMESTAMPTZ = Timestamp WITH Time Zone. Always stored in UTC internally by
     -- Postgres and converted cleanly regardless of server/client timezone.
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE organizations
+    ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Human operators belonging to an organization.
 CREATE TABLE IF NOT EXISTS users (

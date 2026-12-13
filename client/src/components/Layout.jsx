@@ -47,6 +47,7 @@ function resolveBreadcrumb(pathname) {
   if (pathname.startsWith('/runbooks')) return 'Runbooks & Hybrid RAG Studio';
   if (pathname.startsWith('/chaos')) return 'Chaos Engineering Lab';
   if (pathname.startsWith('/settings')) return 'Workspace, RBAC & SDK Settings';
+  if (pathname.startsWith('/super-admin')) return 'Platform Control Plane';
   return 'AegisOps Console';
 }
 
@@ -225,6 +226,31 @@ export function Layout() {
             </NavLink>
           );
         })}
+        {user?.isSuperAdmin && (
+          <NavLink
+            to="/super-admin"
+            className={`relative flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${
+              location.pathname.startsWith('/super-admin')
+                ? 'text-zinc-100'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            {location.pathname.startsWith('/super-admin') && (
+              <motion.div
+                layoutId={isMobile ? 'mobile-sidebar-indicator' : 'sidebar-active-indicator'}
+                transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                className="absolute inset-0 rounded-md border border-[#27272a] bg-[#18181b]"
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-2.5">
+              <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
+              <span>Platform Ops</span>
+            </span>
+            <span className="relative z-10 rounded border border-rose-500/35 bg-rose-500/10 px-1 py-0.5 font-mono-tabular text-[9px] font-semibold text-rose-300">
+              ROOT
+            </span>
+          </NavLink>
+        )}
         <Link
           to="/overview"
           className="mt-1 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium text-zinc-400 transition-colors hover:bg-[#111113] hover:text-zinc-200"

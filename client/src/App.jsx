@@ -13,10 +13,19 @@ import { SettingsPage } from './pages/SettingsPage.jsx';
 import { WarRoomPage } from './pages/WarRoomPage.jsx';
 import { RunbooksPage } from './pages/RunbooksPage.jsx';
 import { ChaosPage } from './pages/ChaosPage.jsx';
+import { SuperAdminPage } from './pages/SuperAdminPage.jsx';
 
 function RootWorkspaceGate() {
   const { isAuthenticated } = useAuth();
   return isAuthenticated ? <Layout /> : <LandingPage />;
+}
+
+function SuperAdminRoute() {
+  const { user } = useAuth();
+  if (!user?.isSuperAdmin) {
+    return <Navigate to="/" replace />;
+  }
+  return <SuperAdminPage />;
 }
 
 export default function App() {
@@ -58,6 +67,7 @@ export default function App() {
                 <Route path="/runbooks" element={<RunbooksPage />} />
                 <Route path="/chaos" element={<ChaosPage />} />
                 <Route path="/incidents/:id" element={<WarRoomPage />} />
+                <Route path="/super-admin" element={<SuperAdminRoute />} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -7,6 +7,7 @@ function detectLiveVariant(imageSrc = '') {
   if (src.includes('chaos-fault-storm')) return 'chaos-storm';
   if (src.includes('rag-vector-lattice')) return 'rag-lattice';
   if (src.includes('hero-warroom')) return 'hero-warroom';
+  if (src.includes('auth-tenant-vault')) return 'auth-vault';
   return null;
 }
 

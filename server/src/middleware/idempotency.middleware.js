@@ -1,5 +1,6 @@
-import { prefixKey, redis } from '../db/redis.js';
+import { prefixKey, runRedisCommand } from '../db/redis.js';
 import { AppError } from './error.middleware.js';
+import { logger } from '../utils/logger.js';
 
 // Keep idempotency keys for 24 hours so duplicate webhook retries are ignored.
 const IDEMPOTENCY_TTL_SECONDS = 86_400;
@@ -50,19 +51,25 @@ export async function checkIdempotency(req, res, next) {
   }
 
   const redisKey = prefixKey(`idempotency:${req.orgId}:${idempotencyKey}`);
-  const acquired = await redis.set(
-    redisKey,
-    '1',
-    'NX',
-    'EX',
-    IDEMPOTENCY_TTL_SECONDS
-  );
+  try {
+    const acquired = await runRedisCommand(
+      (client) => client.set(redisKey, '1', 'NX', 'EX', IDEMPOTENCY_TTL_SECONDS),
+      1500
+    );
 
-  if (acquired === null) {
-    return res.status(202).json({
-      success: true,
-      deduplicated: true,
-      message: 'Duplicate alert already accepted',
+    if (acquired === null) {
+      return res.status(202).json({
+        success: true,
+        deduplicated: true,
+        message: 'Duplicate alert already accepted',
+      });
+    }
+  } catch (err) {
+    // Fail open if Redis Cloud is briefly reconnecting so log ingestion still
+    // returns 202 Accepted without timing out at the gateway.
+    logger.warn('idempotency', 'Redis idempotency check unavailable; accepting event', {
+      orgId: req.orgId,
+      message: err.message,
     });
   }
 

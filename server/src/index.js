@@ -6,12 +6,13 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 
 import { env } from './config/env.js';
-import { closePool } from './db/pool.js';
+import { closePool, ensureCoreSchemaColumns } from './db/pool.js';
 import { closeRedis } from './db/redis.js';
 import { closeAiPostmortemQueue } from './queues/aiPostmortem.queue.js';
 import { closeAiTriageQueue } from './queues/aiTriage.queue.js';
 import { closeDlqQueue } from './queues/dlq.queue.js';
 import { closeIngestQueue } from './queues/ingest.queue.js';
+import { closeNotifyEmailQueue } from './queues/notifyEmail.queue.js';
 import { closeSocketServer, initSocketServer } from './realtime/socket.js';
 import healthRouter from './routes/health.routes.js';
 import authRouter from './routes/auth.routes.js';
@@ -24,6 +25,7 @@ import ingestRouter from './routes/ingest.routes.js';
 import chaosRouter from './routes/chaos.routes.js';
 import dlqRouter from './routes/dlq.routes.js';
 import orgRouter from './routes/org.routes.js';
+import superAdminRouter from './routes/superAdmin.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { logger } from './utils/logger.js';
 
@@ -80,9 +82,20 @@ app.use('/api/v1/chaos', chaosRouter);
 // Day 14 Dead-Letter Queue (DLQ) Inspection & Replay Studio
 app.use('/api/v1/dlq', dlqRouter);
 
+// Platform Super Admin Control Plane
+app.use('/api/v1/super-admin', superAdminRouter);
+
 // 404 + Centralized Error Handler (must stay after all routes)
 app.use(notFoundHandler);
 app.use(errorHandler);
+
+try {
+  await ensureCoreSchemaColumns();
+} catch (err) {
+  logger.error('postgres', 'Startup schema column check warning', {
+    message: err.message,
+  });
+}
 
 // Wrap Express in a raw Node HTTP server so REST APIs and Socket.io WebSockets
 // share the same listening port (default 5000).
@@ -136,6 +149,7 @@ async function gracefulShutdown(signal) {
       closeAiTriageQueue(),
       closeAiPostmortemQueue(),
       closeDlqQueue(),
+      closeNotifyEmailQueue(),
     ]);
     await Promise.allSettled([closePool(), closeRedis()]);
     clearTimeout(forceExitTimer);

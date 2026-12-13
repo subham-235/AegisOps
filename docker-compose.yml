@@ -74,10 +74,10 @@ services:
     environment:
       NODE_ENV: production
       PG_POOL_MAX: "5"
-      WORKER_CONCURRENCY: "4"
+      WORKER_CONCURRENCY: "6"
       HF_HOME: /app/.cache/huggingface
     deploy:
-      replicas: 2
+      replicas: 1
 
   gateway:
     build:

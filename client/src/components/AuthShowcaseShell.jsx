@@ -48,7 +48,7 @@ const SECURITY_PILLARS = [
     Icon: Lock,
     title: 'Strict Org Isolation (org_id)',
     detail:
-      'Every PostgreSQL table, Socket.io room (`org:${orgId}`), Redis ZSET limiter, and Hybrid RAG index is cryptographically scoped by JWT claims.',
+      'Every PostgreSQL table, Socket.io room (org:<orgId>), Redis ZSET limiter, and Hybrid RAG index is cryptographically scoped by JWT claims.',
     badge: 'MULTI-TENANT',
   },
   {

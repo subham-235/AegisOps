@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { env } from '../config/env.js';
-import { prefixKey, redis } from '../db/redis.js';
+import { prefixKey, runRedisCommand } from '../db/redis.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -35,13 +35,17 @@ export async function ingestRateLimiter(req, res, next) {
   const member = `${now}-${crypto.randomUUID()}`;
 
   try {
-    const results = await redis
-      .multi()
-      .zremrangebyscore(key, 0, windowStart)
-      .zadd(key, now, member)
-      .zcard(key)
-      .pexpire(key, windowMs)
-      .exec();
+    const results = await runRedisCommand(
+      (client) =>
+        client
+          .multi()
+          .zremrangebyscore(key, 0, windowStart)
+          .zadd(key, now, member)
+          .zcard(key)
+          .pexpire(key, windowMs)
+          .exec(),
+      1500
+    );
 
     // ioredis multi().exec() returns [[err, value], ...] for each queued command.
     const zcardResult = results?.[2];
@@ -58,7 +62,10 @@ export async function ingestRateLimiter(req, res, next) {
     if (requestCount > maxRequests) {
       // Compute accurate Retry-After seconds from the oldest timestamp in the window.
       let retryAfterSeconds = Math.max(1, Math.ceil(windowMs / 1000));
-      const oldest = await redis.zrange(key, 0, 0, 'WITHSCORES');
+      const oldest = await runRedisCommand(
+        (client) => client.zrange(key, 0, 0, 'WITHSCORES'),
+        1000
+      );
       if (oldest.length >= 2) {
         const oldestTs = Number(oldest[1]);
         const msUntilReset = oldestTs + windowMs - now;

@@ -306,6 +306,89 @@ const SCENE_CONFIGS = {
       },
     ],
   },
+
+  'auth-vault': {
+    hudLabel: 'LIVE ISOLATION // JWT + ORG VAULTS',
+    hudColor: 'text-emerald-400',
+    dashLength: '9 14',
+    dashSpeed: 0.85,
+    paths: [
+      // Top isometric 30-degree JWT/TLS ingress streams converging onto central vault core
+      { id: 'auth-in-tl', d: 'M 252 0 L 664 238', color: '#818cf8', duration: 2.1, delay: 0.1 },
+      { id: 'auth-in-tr', d: 'M 1348 0 L 936 238', color: '#818cf8', duration: 2.1, delay: 0.9 },
+      // 3 Primary Org-Scoped Emerald Key Conduits riding along the drawn green pipes into each Shield
+      {
+        id: 'vault-left',
+        d: 'M 692 348 L 626 388 Q 604 401 582 387 L 566 376 Q 546 364 526 378 Q 522 382 522 400 L 522 468 Q 522 482 508 490 L 426 534',
+        color: '#10b981',
+        duration: 1.9,
+        delay: 0,
+      },
+      {
+        id: 'vault-mid',
+        d: 'M 800 388 L 800 548',
+        color: '#10b981',
+        duration: 1.35,
+        delay: 0.35,
+      },
+      {
+        id: 'vault-right',
+        d: 'M 908 348 L 974 388 Q 996 401 1018 387 L 1034 376 Q 1054 364 1074 378 Q 1078 382 1078 400 L 1078 468 Q 1078 482 1092 490 L 1174 534',
+        color: '#10b981',
+        duration: 1.9,
+        delay: 0.7,
+      },
+      // Isolated org vault lower isometric egress / audit streams
+      { id: 'vault-out-l', d: 'M 280 760 L 38 900', color: '#f59e0b', duration: 1.85, delay: 0.4 },
+      { id: 'vault-out-ml', d: 'M 780 836 L 670 900', color: '#818cf8', duration: 1.65, delay: 0.15 },
+      { id: 'vault-out-mr', d: 'M 820 836 L 930 900', color: '#818cf8', duration: 1.65, delay: 0.85 },
+      { id: 'vault-out-r', d: 'M 1320 760 L 1562 900', color: '#f59e0b', duration: 1.85, delay: 1.1 },
+    ],
+    pulses: [
+      {
+        type: 'polygon',
+        points: '800,148 932,224 800,300 668,224',
+        color: '#10b981',
+        origin: '800 224',
+        scaleFrom: 0.86,
+        scaleTo: 1.24,
+        delay: 0,
+      },
+      {
+        type: 'circle',
+        cx: 406,
+        cy: 505,
+        r: 28,
+        color: '#818cf8',
+        origin: '406 505',
+        scaleFrom: 0.72,
+        scaleTo: 1.95,
+        delay: 0.25,
+      },
+      {
+        type: 'circle',
+        cx: 800,
+        cy: 553,
+        r: 28,
+        color: '#818cf8',
+        origin: '800 553',
+        scaleFrom: 0.72,
+        scaleTo: 1.95,
+        delay: 0.65,
+      },
+      {
+        type: 'circle',
+        cx: 1194,
+        cy: 505,
+        r: 28,
+        color: '#818cf8',
+        origin: '1194 505',
+        scaleFrom: 0.72,
+        scaleTo: 1.95,
+        delay: 1.05,
+      },
+    ],
+  },
 };
 
 export function LiveSceneOverlay({ variant = 'cluster-streams', showHudBadge = true }) {

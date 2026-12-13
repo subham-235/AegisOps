@@ -31,6 +31,14 @@ const STATUS_STYLES = {
     pill: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
     dot: 'bg-emerald-400',
   },
+  ACTIVE: {
+    pill: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+    dot: 'bg-emerald-400',
+  },
+  SUSPENDED: {
+    pill: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
+    dot: 'bg-rose-400',
+  },
   LOW: {
     pill: 'border-zinc-700 bg-zinc-800/70 text-zinc-300',
     dot: 'bg-zinc-400',
