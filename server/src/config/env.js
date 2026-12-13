@@ -18,12 +18,20 @@ const normalizedPrefix = rawPrefix.endsWith(':') ? rawPrefix : `${rawPrefix}:`;
 export const env = {
   PORT: Number(process.env.PORT) || 5000,
   NODE_ENV: process.env.NODE_ENV || 'development',
+  RUN_EMBEDDED_WORKER: process.env.RUN_EMBEDDED_WORKER === 'true',
+  CORS_ORIGIN: process.env.CORS_ORIGIN?.trim() || '',
+  CORS_ORIGINS: (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
   DATABASE_URL: process.env.DATABASE_URL?.trim() || '',
   PG_POOL_MAX: Math.max(1, Number(process.env.PG_POOL_MAX) || 15),
   REDIS_URL: process.env.REDIS_URL?.trim() || '',
   REDIS_KEY_PREFIX: normalizedPrefix,
-  JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET?.trim() || '',
-  JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET?.trim() || '',
+  JWT_ACCESS_SECRET:
+    process.env.JWT_ACCESS_SECRET?.trim() || process.env.JWT_SECRET?.trim() || '',
+  JWT_REFRESH_SECRET:
+    process.env.JWT_REFRESH_SECRET?.trim() || process.env.JWT_SECRET?.trim() || '',
   JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN?.trim() || '15m',
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '7d',
   INGEST_RATE_LIMIT_MAX: Number(process.env.INGEST_RATE_LIMIT_MAX) || 120,

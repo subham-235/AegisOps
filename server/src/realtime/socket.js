@@ -35,7 +35,7 @@ async function safeCloseRedisClient(client) {
 export async function initSocketServer(httpServer) {
   io = new Server(httpServer, {
     cors: {
-      origin: true,
+      origin: env.CORS_ORIGINS.length > 0 ? env.CORS_ORIGINS : true,
       credentials: true,
     },
   });

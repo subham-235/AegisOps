@@ -51,6 +51,13 @@ async function parseJsonSafe(res) {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+
+function resolveApiUrl(path) {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalizedPath}` : normalizedPath;
+}
 
 async function refreshAccessToken() {
   if (inFlightRefreshPromise) {
@@ -65,7 +72,7 @@ async function refreshAccessToken() {
 
     let res;
     try {
-      res = await fetch('/api/v1/auth/refresh', {
+      res = await fetch(resolveApiUrl('/api/v1/auth/refresh'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: stored.refreshToken }),
@@ -132,7 +139,7 @@ export async function apiRequest(
 
     let res;
     try {
-      res = await fetch(path, {
+      res = await fetch(resolveApiUrl(path), {
         method,
         headers: requestHeaders,
         body: body !== undefined ? JSON.stringify(body) : undefined,

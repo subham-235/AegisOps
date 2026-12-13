@@ -39,9 +39,15 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Security headers & CORS
+// Security headers & CORS (allows configured origins when CORS_ORIGIN is set)
 app.use(helmet());
-app.use(cors());
+app.use(
+  cors(
+    env.CORS_ORIGINS.length > 0
+      ? { origin: env.CORS_ORIGINS, credentials: true }
+      : undefined
+  )
+);
 
 // Request body parsing & HTTP request logging
 app.use(express.json({ limit: '1mb' }));
@@ -113,14 +119,30 @@ httpServer.listen(env.PORT, () => {
   logger.info('server', `AegisOps API + Socket.io listening on http://localhost:${env.PORT}`, {
     env: env.NODE_ENV,
     redisPrefix: env.REDIS_KEY_PREFIX,
+    embeddedWorker: env.RUN_EMBEDDED_WORKER,
   });
 });
+
+let embeddedWorkerStopFn = null;
+if (env.RUN_EMBEDDED_WORKER) {
+  try {
+    const workerModule = await import('../../worker/src/index.js');
+    await workerModule.startWorkers();
+    embeddedWorkerStopFn = workerModule.stopWorkers;
+    logger.info('server', 'Embedded BullMQ workers started inside API process');
+  } catch (err) {
+    logger.error('server', 'Failed to start embedded BullMQ workers', {
+      message: err.message,
+    });
+  }
+}
 
 let isShuttingDown = false;
 
 /**
  * Gracefully stops accepting new HTTP/WebSocket connections, closes Socket.io,
- * BullMQ producer, PostgreSQL pool, and Redis clients without leaking connections.
+ * embedded workers (when active), BullMQ producers, PostgreSQL pool, and Redis
+ * clients without leaking connections.
  */
 async function gracefulShutdown(signal) {
   if (isShuttingDown) {
@@ -143,6 +165,11 @@ async function gracefulShutdown(signal) {
       httpServer.close((err) => (err ? reject(err) : resolve()));
     });
     logger.info('server', 'HTTP server closed');
+
+    if (embeddedWorkerStopFn) {
+      await embeddedWorkerStopFn();
+      logger.info('server', 'Embedded BullMQ workers closed');
+    }
 
     await Promise.allSettled([
       closeIngestQueue(),

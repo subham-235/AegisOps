@@ -27,7 +27,15 @@ export function SocketProvider({ children }) {
 
     setConnectionStatus('reconnecting');
 
-    const socket = io('/', {
+    const socketOrigin = (
+      import.meta.env.VITE_SOCKET_URL ||
+      import.meta.env.VITE_API_URL ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '');
+
+    const socket = io(socketOrigin || '/', {
       auth: { token: accessToken },
       transports: ['websocket', 'polling'],
       reconnection: true,

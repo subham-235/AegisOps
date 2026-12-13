@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: aegisops-api
+    runtime: node
+    plan: free
+    buildCommand: npm install --prefix server && npm install --prefix worker
+    startCommand: node server/src/index.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RUN_EMBEDDED_WORKER
+        value: "true"
+      - key: PG_POOL_MAX
+        value: "5"
+      - key: WORKER_CONCURRENCY
+        value: "4"
+      - key: REDIS_KEY_PREFIX
+        value: "aegisops:"
+      - key: GROQ_MODEL
+        value: "llama-3.3-70b-versatile"
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: "15m"
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: "7d"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: SUPER_ADMIN_EMAILS
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

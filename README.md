@@ -289,8 +289,8 @@ k6 run -e BASE_URL=http://localhost:8080 -e API_KEY=aegis_live_your_key load-tes
 | --- | --- | --- |
 | **PostgreSQL + Vectors** | **Neon PostgreSQL (Free Tier)** | Enables `pgvector` (`VECTOR(384)` HNSW) + `TSVECTOR` GIN full-text search indexes. |
 | **Queues & Pub/Sub** | **Redis Cloud (Free 30 MB / 30 conns)** | Keys & queues strictly prefixed with `aegisops:`; vector cache remains in PostgreSQL to save Redis RAM. |
-| **Frontend SPA** | **Vercel / Static CDN (`client/`)** | Build with `npm run build` (outputs `client/dist/`). Since the SPA calls same-origin `/api/*` and `/socket.io/*`, configure reverse-proxy rewrites (`vercel.json` / NGINX) to forward `/api/*` and `/socket.io/*` to your deployed backend URL. |
-| **API & Worker** | **Render (Container / Node Services)** | Deploy `server/` (`server/Dockerfile`) as the public Web Service (`PG_POOL_MAX=5`) and `worker/` (`worker/Dockerfile`, `WORKER_CONCURRENCY=4`) as a Background Worker—or start both inside a single lightweight container (`PG_POOL_MAX=5`) if consolidating onto one free instance. Set `HF_HOME=/app/.cache/huggingface` and `SUPER_ADMIN_EMAILS`. |
+| **Frontend SPA** | **Vercel (`client/vercel.json`)** | Root Directory `client/`, build `npm run build`, output `dist/`. `client/vercel.json` handles SPA catch-all rewrites (`/(.*) -> /index.html`). Set `VITE_API_URL` (and optionally `VITE_SOCKET_URL`) to your Render backend URL. |
+| **API + Embedded Worker** | **Render Free Web Service (`render.yaml`)** | Uses root `render.yaml` (`name: aegisops-api`, `RUN_EMBEDDED_WORKER=true`, `PG_POOL_MAX=5`, `WORKER_CONCURRENCY=4`) to boot Express, Socket.io, and all BullMQ workers in one Node process with graceful `SIGTERM` drain. Set `CORS_ORIGIN` to your Vercel domain plus `DATABASE_URL`, `REDIS_URL`, `GROQ_API_KEY`, `JWT_SECRET`, and `SUPER_ADMIN_EMAILS`. |
 
 > [!TIP]
 > See [`docs/INTERVIEW_WALKTHROUGH.md`](docs/INTERVIEW_WALKTHROUGH.md) for the **2-Minute Executive Pitch**, **6-Minute Live Demo Script**, and **10 Deep-Dive System Design Interview Q&As**.
