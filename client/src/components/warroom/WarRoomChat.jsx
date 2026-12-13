@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Bot, Loader2, MessageSquare, Send, Sparkles } from 'lucide-react';
+import { motion } from 'motion/react';
+import { BookOpen, Bot, MessageSquare, Send, Sparkles } from 'lucide-react';
+import { AiThinkingWave } from '../ui/AiThinkingWave.jsx';
 import { CopilotMarkdown } from './CopilotMarkdown.jsx';
 
 const ROLE_PILL = {
-  ADMIN: 'border-rose-500/35 bg-rose-500/15 text-rose-300',
-  RESPONDER: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
-  VIEWER: 'border-slate-700 bg-slate-800 text-slate-300',
+  ADMIN: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
+  RESPONDER: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+  VIEWER: 'border-[#27272a] bg-[#18181b] text-zinc-400',
 };
 
 function getInitials(nameOrEmail) {
@@ -85,39 +87,45 @@ export function WarRoomChat({
   const mentionDetected = /@aegis\b/i.test(content);
 
   return (
-    <section className="flex h-[680px] flex-col rounded-xl border border-slate-800 bg-slate-900/90">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3.5">
+    <section className="flex h-[700px] flex-col rounded-lg border border-[#27272a] bg-[#111113]">
+      <div className="flex items-center justify-between border-b border-[#27272a] px-4 py-3">
         <div className="flex items-center gap-2">
-          <MessageSquare className="h-4.5 w-4.5 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-slate-100">War Room Team Chat</h2>
+          <MessageSquare className="h-4 w-4 text-emerald-400" />
+          <h2 className="text-sm font-semibold text-zinc-100">War Room &amp; @aegis Copilot</h2>
         </div>
-        <span className="rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-400">
+        <span className="rounded border border-[#27272a] bg-[#09090b] px-2 py-0.5 font-mono-tabular text-[11px] text-zinc-400">
           {messages.length} events
         </span>
       </div>
 
-      {/* Scrollable chronological timeline */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      {/* Chronological Timeline */}
+      <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
         {messages.length === 0 ? (
-          <p className="pt-8 text-center text-xs text-slate-500">
-            No messages yet. Mention <code className="text-purple-300">@aegis</code> to ask the
-            Hybrid RAG Copilot or message your teammates.
+          <p className="pt-8 text-center font-mono-tabular text-xs text-zinc-500">
+            No messages yet. Mention <code className="text-indigo-400">@aegis</code> to query Hybrid
+            RAG runbooks or coordinate with responders.
           </p>
         ) : (
           messages.map((msg) => {
             if (msg.senderType === 'SYSTEM') {
               return (
-                <div key={msg.id} className="flex justify-center py-1">
-                  <div className="max-w-full rounded-full border border-slate-800 bg-slate-950 px-3 py-1 text-center text-[11px] text-slate-400">
+                <motion.div
+                  key={msg.id}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.14 }}
+                  className="flex justify-center py-0.5"
+                >
+                  <div className="max-w-full rounded-md border border-[#27272a] bg-[#09090b] px-2.5 py-1 text-center font-mono-tabular text-[11px] text-zinc-400">
                     <span>{msg.content}</span>
-                    <span className="ml-2 font-mono text-[10px] text-slate-500">
+                    <span className="ml-2 text-[10px] text-zinc-500">
                       {new Date(msg.createdAt).toLocaleTimeString([], {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
                     </span>
                   </div>
-                </div>
+                </motion.div>
               );
             }
 
@@ -128,23 +136,26 @@ export function WarRoomChat({
               const isCopilot = Boolean(msg.metadata?.copilot);
 
               return (
-                <div
+                <motion.div
                   key={msg.id}
-                  className="rounded-xl border border-purple-500/35 bg-purple-950/25 p-3.5 text-sm text-purple-100"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="rounded-md border border-indigo-500/35 bg-[#18181b] p-3 text-xs text-zinc-100"
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-300">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
                         <Bot className="h-3.5 w-3.5" />
                         {isCopilot ? 'Aegis AI Copilot' : 'AI SRE Agent'}
                       </span>
                       {msg.metadata?.model && (
-                        <span className="rounded border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 font-mono text-[9px] text-purple-300">
+                        <span className="rounded border border-indigo-500/30 bg-[#09090b] px-1.5 py-0.5 font-mono-tabular text-[9px] text-indigo-300">
                           {msg.metadata.model}
                         </span>
                       )}
                     </div>
-                    <span className="font-mono text-[10px] text-purple-300/70">
+                    <span className="font-mono-tabular text-[10px] text-zinc-500">
                       {new Date(msg.createdAt).toLocaleTimeString([], {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -155,8 +166,8 @@ export function WarRoomChat({
                   <CopilotMarkdown content={msg.content} />
 
                   {citations.length > 0 && (
-                    <div className="mt-3 border-t border-purple-500/20 pt-2.5">
-                      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-purple-300/80">
+                    <div className="mt-2.5 border-t border-[#27272a] pt-2">
+                      <p className="mb-1.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                         RAG Source Citations
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -165,12 +176,12 @@ export function WarRoomChat({
                             key={`${c.title || 'source'}-${idx}`}
                             to="/runbooks"
                             title={`Source type: ${c.sourceType || 'RUNBOOK'} | RRF: ${c.rrfScore ?? 'n/a'}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-purple-400/30 bg-slate-950/80 px-2 py-1 text-[10px] font-medium text-purple-200 transition hover:border-purple-300/60 hover:bg-purple-900/30"
+                            className="inline-flex items-center gap-1 rounded border border-[#27272a] bg-[#09090b] px-2 py-0.5 text-[10px] font-medium text-zinc-200 transition-colors hover:border-indigo-500/40 hover:text-white"
                           >
-                            <BookOpen className="h-3 w-3 text-purple-300" />
+                            <BookOpen className="h-3 w-3 text-indigo-400" />
                             <span>{c.title}</span>
                             {c.rrfScore !== undefined && c.rrfScore !== null && (
-                              <span className="font-mono text-[9px] text-emerald-300">
+                              <span className="font-mono-tabular text-[9px] text-emerald-400">
                                 (RRF {Number(c.rrfScore).toFixed(3)})
                               </span>
                             )}
@@ -179,7 +190,7 @@ export function WarRoomChat({
                       </div>
                     </div>
                   )}
-                </div>
+                </motion.div>
               );
             }
 
@@ -194,108 +205,118 @@ export function WarRoomChat({
 
             if (isSelf) {
               return (
-                <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-indigo-500/45 bg-indigo-600/20 px-3.5 py-2.5">
-                    <div className="mb-1 flex items-center justify-end gap-2">
-                      <span className="font-mono text-[10px] text-indigo-300/75">
+                <motion.div
+                  key={msg.id}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.14 }}
+                  className="flex justify-end"
+                >
+                  <div className="max-w-[85%] rounded-md border border-indigo-500/35 bg-[#18181b] px-3 py-2">
+                    <div className="mb-0.5 flex items-center justify-end gap-2">
+                      <span className="font-mono-tabular text-[10px] text-zinc-500">
                         {timeLabel}
                       </span>
-                      <span className="text-[11px] font-semibold text-indigo-200">You</span>
+                      <span className="font-mono-tabular text-[10px] font-semibold text-indigo-300">
+                        You
+                      </span>
                     </div>
-                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-indigo-50">
+                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-100">
                       {msg.content}
                     </p>
                   </div>
-                </div>
+                </motion.div>
               );
             }
 
             return (
-              <div key={msg.id} className="flex items-start justify-start gap-2.5">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-[10px] font-bold text-slate-200">
+              <motion.div
+                key={msg.id}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.14 }}
+                className="flex items-start justify-start gap-2"
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#27272a] bg-[#18181b] font-mono-tabular text-[10px] font-semibold text-zinc-300">
                   {getInitials(displayName)}
                 </span>
-                <div className="max-w-[82%] rounded-2xl rounded-bl-sm border border-slate-800 bg-slate-950/90 px-3.5 py-2.5">
-                  <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-semibold text-slate-200">
-                      {displayName}
-                    </span>
+                <div className="max-w-[82%] rounded-md border border-[#27272a] bg-[#09090b] px-3 py-2">
+                  <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-zinc-200">{displayName}</span>
                     {displayRole && (
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold ${
+                        className={`rounded border px-1 py-0.2 font-mono-tabular text-[9px] font-semibold ${
                           ROLE_PILL[displayRole] || ROLE_PILL.VIEWER
                         }`}
                       >
                         {displayRole}
                       </span>
                     )}
-                    <span className="font-mono text-[10px] text-slate-500">
+                    <span className="font-mono-tabular text-[10px] text-zinc-500">
                       {timeLabel}
                     </span>
                   </div>
-                  <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-300">
+                  <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-300">
                     {msg.content}
                   </p>
                 </div>
-              </div>
+              </motion.div>
             );
           })
         )}
         <div ref={endRef} />
       </div>
 
-      {/* Live status bars + Ask @aegis composer */}
+      {/* Live Copilot Wave + Command Bar */}
       <form
         onSubmit={handleSubmit}
-        className="border-t border-slate-800 bg-slate-950/60 p-3"
+        className="border-t border-[#27272a] bg-[#09090b] p-3"
       >
         {copilotStatus?.status === 'thinking' && (
-          <div className="mb-2 flex items-center gap-2 rounded-lg border border-purple-500/35 bg-purple-950/30 px-2.5 py-1.5 text-[11px] text-purple-200">
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-purple-300" />
-            <span>{copilotStatus.label || 'Aegis AI is searching Hybrid RAG runbooks...'}</span>
+          <div className="mb-2">
+            <AiThinkingWave
+              label={copilotStatus.label || '@aegis searching Hybrid RAG runbooks...'}
+            />
           </div>
         )}
 
         {copilotStatus?.status === 'error' && (
-          <div className="mb-2 rounded-lg border border-rose-500/35 bg-rose-950/30 px-2.5 py-1.5 text-[11px] text-rose-200">
+          <div className="mb-2 rounded border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
             {copilotStatus.label}
           </div>
         )}
 
         {typingLabel && (
-          <div className="mb-2 flex items-center gap-1.5 px-1 text-[11px] text-indigo-300">
+          <div className="mb-2 flex items-center gap-1.5 px-1 font-mono-tabular text-[11px] text-indigo-300">
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />
             <span>{typingLabel}</span>
           </div>
         )}
 
-        {/* Quick @aegis controls */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setAskAi((prev) => !prev)}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono-tabular text-[10px] font-semibold transition-colors cursor-pointer ${
                 askAi || mentionDetected
-                  ? 'border-purple-400/50 bg-purple-500/20 text-purple-200'
-                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                  ? 'border-indigo-500/45 bg-indigo-500/15 text-indigo-300'
+                  : 'border-[#27272a] bg-[#111113] text-zinc-400 hover:border-[#3f3f46] hover:text-zinc-200'
               }`}
             >
               <Sparkles className="h-3 w-3" />
-              Ask @aegis AI {askAi ? 'ON' : mentionDetected ? '(Auto)' : 'OFF'}
+              @aegis AI {askAi ? 'ON' : mentionDetected ? '(Auto)' : 'OFF'}
             </button>
 
             <button
               type="button"
               onClick={handleInsertMention}
-              className="rounded-full border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[10px] text-purple-300 hover:border-purple-500/40 hover:bg-purple-500/10 cursor-pointer"
+              className="rounded border border-[#27272a] bg-[#111113] px-2 py-0.5 font-mono-tabular text-[10px] text-indigo-300 hover:border-indigo-500/40 cursor-pointer"
             >
               +@aegis
             </button>
           </div>
-          <span className="text-[10px] text-slate-500">
-            Enter to send &middot; Shift+Enter newline
-          </span>
+          <span className="font-mono-tabular text-[10px] text-zinc-500">Enter to send</span>
         </div>
 
         <div className="flex items-end gap-2">
@@ -308,23 +329,24 @@ export function WarRoomChat({
             onKeyDown={handleKeyDown}
             placeholder={
               askAi
-                ? 'Ask Aegis AI anything about runbooks, deploys, or mitigation...'
-                : 'Message your team or type @aegis to ask the RAG Copilot...'
+                ? 'Ask @aegis about runbooks, deploys, or mitigation...'
+                : 'Message your team or type @aegis <question>...'
             }
-            className="flex-1 resize-none rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            className="w-full flex-1 resize-none rounded-md border border-[#27272a] bg-[#111113] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#fafafa] focus:outline-none"
           />
-          <button
+          <motion.button
             type="submit"
             disabled={sending || !content.trim()}
-            className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer ${
+            whileTap={{ scale: 0.97 }}
+            className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer ${
               askAi || mentionDetected
-                ? 'bg-purple-600 hover:bg-purple-500'
-                : 'bg-indigo-500 hover:bg-indigo-400'
+                ? 'bg-indigo-500 text-zinc-950 hover:bg-indigo-400'
+                : 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
             }`}
           >
             <Send className="h-3.5 w-3.5" />
             Send
-          </button>
+          </motion.button>
         </div>
       </form>
     </section>

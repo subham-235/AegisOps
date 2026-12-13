@@ -1,7 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext.jsx';
+import { MotionConfig } from 'motion/react';
+import { Toaster } from 'sonner';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { SocketProvider } from './hooks/useSocket.js';
+import { Layout } from './components/Layout.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
+import { LandingPage } from './pages/LandingPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
@@ -10,60 +14,57 @@ import { WarRoomPage } from './pages/WarRoomPage.jsx';
 import { RunbooksPage } from './pages/RunbooksPage.jsx';
 import { ChaosPage } from './pages/ChaosPage.jsx';
 
+function RootWorkspaceGate() {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <Layout /> : <LandingPage />;
+}
+
 export default function App() {
   return (
-    <AuthProvider>
-      <SocketProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <SocketProvider>
+          <BrowserRouter>
+            <Toaster
+              theme="dark"
+              position="bottom-right"
+              toastOptions={{
+                style: {
+                  background: '#111113',
+                  border: '1px solid #27272a',
+                  color: '#f4f4f5',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                },
+              }}
+            />
+            <Routes>
+              <Route path="/overview" element={<LandingPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
 
-            <Route
-              path="/"
-              element={
-                <ProtectedRoute>
-                  <DashboardPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <ProtectedRoute>
-                  <SettingsPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/runbooks"
-              element={
-                <ProtectedRoute>
-                  <RunbooksPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/chaos"
-              element={
-                <ProtectedRoute>
-                  <ChaosPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/incidents/:id"
-              element={
-                <ProtectedRoute>
-                  <WarRoomPage />
-                </ProtectedRoute>
-              }
-            />
+              <Route path="/" element={<RootWorkspaceGate />}>
+                <Route index element={<DashboardPage />} />
+              </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </SocketProvider>
-    </AuthProvider>
+              <Route
+                element={
+                  <ProtectedRoute>
+                    <Layout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/runbooks" element={<RunbooksPage />} />
+                <Route path="/chaos" element={<ChaosPage />} />
+                <Route path="/incidents/:id" element={<WarRoomPage />} />
+              </Route>
+
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </SocketProvider>
+      </AuthProvider>
+    </MotionConfig>
   );
 }

@@ -1,15 +1,13 @@
 import { useState } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { Check, ChevronDown, ChevronRight, Copy, Terminal } from 'lucide-react';
-
-const SEVERITY_BADGE = {
-  CRITICAL: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-  WARNING: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  INFO: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
-};
+import { toast } from 'sonner';
+import { StatusBadge } from '../ui/StatusBadge.jsx';
 
 export function AlertStackInspector({ alerts = [] }) {
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [copiedId, setCopiedId] = useState(null);
+  const [listRef] = useAutoAnimate({ duration: 180 });
 
   const toggleExpand = (alertId, index) => {
     setExpandedIds((prev) => {
@@ -39,19 +37,20 @@ export function AlertStackInspector({ alerts = [] }) {
     if (!stackTrace) return;
     await navigator.clipboard.writeText(stackTrace);
     setCopiedId(alertId);
+    toast.success('Stack trace copied');
     setTimeout(() => setCopiedId((curr) => (curr === alertId ? null : curr)), 2000);
   };
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Terminal className="h-4.5 w-4.5 text-amber-400" />
+    <section className="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Terminal className="h-4 w-4 text-amber-400" />
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">
-              Clustered Alerts & Stack Trace Inspector
+            <h2 className="text-sm font-semibold text-zinc-100">
+              Correlated Alerts &amp; Stack Trace Stream
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="font-mono-tabular text-[11px] text-zinc-500">
               Latest {alerts.length} raw alert events collapsed into this incident
             </p>
           </div>
@@ -59,20 +58,19 @@ export function AlertStackInspector({ alerts = [] }) {
       </div>
 
       {alerts.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
-          No raw alerts attached yet (incident was opened manually).
+        <div className="rounded-md border border-dashed border-[#27272a] p-6 text-center font-mono-tabular text-xs text-zinc-500">
+          No raw alerts attached yet (incident opened manually).
         </div>
       ) : (
-        <div className="space-y-3">
+        <div ref={listRef} className="space-y-2">
           {alerts.map((alert, idx) => {
             const open = isExpanded(alert.id, idx);
-            const hasMetadata =
-              alert.metadata && Object.keys(alert.metadata).length > 0;
+            const hasMetadata = alert.metadata && Object.keys(alert.metadata).length > 0;
 
             return (
               <div
                 key={alert.id}
-                className="rounded-lg border border-slate-800 bg-slate-950/70 p-4"
+                className="rounded-md border border-[#27272a] bg-[#09090b] p-3.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <button
@@ -81,29 +79,23 @@ export function AlertStackInspector({ alerts = [] }) {
                     className="flex min-w-0 flex-1 items-start gap-2 text-left cursor-pointer"
                   >
                     {open ? (
-                      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                      <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400" />
                     ) : (
-                      <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                      <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                            SEVERITY_BADGE[alert.severity] || SEVERITY_BADGE.WARNING
-                          }`}
-                        >
-                          {alert.severity}
-                        </span>
-                        <span className="font-mono text-[11px] text-slate-400">
+                        <StatusBadge value={alert.severity} />
+                        <span className="font-mono-tabular text-[11px] text-zinc-400">
                           {new Date(alert.createdAt).toLocaleString()}
                         </span>
                         {alert.idempotencyKey && (
-                          <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+                          <span className="rounded border border-[#27272a] bg-[#111113] px-1.5 py-0.5 font-mono-tabular text-[10px] text-zinc-400">
                             key:{alert.idempotencyKey}
                           </span>
                         )}
                       </div>
-                      <p className="break-words text-sm font-medium text-slate-200">
+                      <p className="break-words text-xs font-medium text-zinc-200">
                         {alert.message}
                       </p>
                     </div>
@@ -113,7 +105,7 @@ export function AlertStackInspector({ alerts = [] }) {
                     <button
                       type="button"
                       onClick={() => copyStackTrace(alert.id, alert.stackTrace)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-slate-700 hover:text-white cursor-pointer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded border border-[#27272a] bg-[#18181b] px-2 py-1 font-mono-tabular text-[11px] text-zinc-300 transition-colors hover:border-[#3f3f46] hover:text-white cursor-pointer"
                     >
                       {copiedId === alert.id ? (
                         <>
@@ -123,7 +115,7 @@ export function AlertStackInspector({ alerts = [] }) {
                       ) : (
                         <>
                           <Copy className="h-3 w-3" />
-                          Copy Stack Trace
+                          Copy Stack
                         </>
                       )}
                     </button>
@@ -131,26 +123,21 @@ export function AlertStackInspector({ alerts = [] }) {
                 </div>
 
                 {open && (
-                  <div className="mt-3 space-y-2.5 pl-6">
+                  <div className="mt-3 space-y-2.5 border-t border-[#27272a] pt-2.5">
                     {alert.stackTrace ? (
-                      <pre className="overflow-x-auto rounded-lg border border-slate-800/90 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-rose-200/90">
+                      <pre className="max-h-60 overflow-auto rounded-md border border-[#27272a] bg-[#09090b] p-3 font-mono-tabular text-[11px] leading-relaxed text-rose-300">
                         {alert.stackTrace}
                       </pre>
                     ) : (
-                      <p className="text-xs italic text-slate-500">
-                        No stack trace attached to this event.
+                      <p className="font-mono-tabular text-xs italic text-zinc-500">
+                        No stack trace included on this event.
                       </p>
                     )}
 
                     {hasMetadata && (
-                      <div>
-                        <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-                          Metadata JSON
-                        </p>
-                        <pre className="overflow-x-auto rounded-lg border border-slate-800/90 bg-slate-950 p-2.5 font-mono text-[11px] text-sky-200/90">
-                          {JSON.stringify(alert.metadata, null, 2)}
-                        </pre>
-                      </div>
+                      <pre className="overflow-x-auto rounded-md border border-[#27272a] bg-[#111113] p-2.5 font-mono-tabular text-[11px] text-zinc-400">
+                        {JSON.stringify(alert.metadata, null, 2)}
+                      </pre>
                     )}
                   </div>
                 )}

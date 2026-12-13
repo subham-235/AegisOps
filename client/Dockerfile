@@ -8,7 +8,7 @@ FROM node:20-slim AS builder
 WORKDIR /app
 
 COPY client/package*.json ./
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 
 COPY client/ ./
 RUN npm run build
