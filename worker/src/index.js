@@ -1,4 +1,5 @@
 import os from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Queue, Worker } from 'bullmq';
@@ -275,6 +276,7 @@ function isExecutedDirectly() {
 
 if (isExecutedDirectly()) {
   let isShuttingDown = false;
+  let healthServer = null;
 
   const gracefulShutdown = async (signal) => {
     if (isShuttingDown) {
@@ -291,6 +293,9 @@ if (isExecutedDirectly()) {
     forceExitTimer.unref();
 
     try {
+      if (healthServer) {
+        await new Promise((resolve) => healthServer.close(resolve));
+      }
       await stopWorkers();
       clearTimeout(forceExitTimer);
       logger.info('worker', 'Worker shutdown complete');
@@ -302,6 +307,26 @@ if (isExecutedDirectly()) {
   };
 
   await startWorkers();
+
+  const port = Number(process.env.PORT) || 10000;
+  healthServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        status: 'ok',
+        service: 'aegisops-worker',
+        instanceId: WORKER_INSTANCE_ID,
+      })
+    );
+  });
+
+  healthServer.listen(port, '0.0.0.0', () => {
+    logger.info('worker', 'Worker healthcheck server listening', {
+      port,
+      instanceId: WORKER_INSTANCE_ID,
+    });
+  });
+
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 }
