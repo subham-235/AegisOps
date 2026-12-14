@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <defs>
+    <linearGradient id="badge-border" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#27272a" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.35" />
+    </linearGradient>
+    <linearGradient id="shield-fill" x1="6" y1="5" x2="26" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="55%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#090d16" stroke="url(#badge-border)" stroke-width="2" />
+  <path
+    d="M16 4.5 L25.5 8.2 V15.2 C25.5 21.1 21.4 25.5 16 27.6 C10.6 25.5 6.5 21.1 6.5 15.2 V8.2 Z"
+    fill="url(#shield-fill)"
+  />
+  <path
+    d="M9.5 16 H12.5 L14.5 11.5 L17.5 20.5 L19.5 16 H22.5"
+    stroke="#ffffff"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
