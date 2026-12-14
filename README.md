@@ -294,3 +294,9 @@ k6 run -e BASE_URL=http://localhost:8080 -e API_KEY=aegis_live_your_key load-tes
 
 > [!TIP]
 > See [`docs/INTERVIEW_WALKTHROUGH.md`](docs/INTERVIEW_WALKTHROUGH.md) for the **2-Minute Executive Pitch**, **6-Minute Live Demo Script**, and **10 Deep-Dive System Design Interview Q&As**.
+
+---
+
+## License & Disclaimer
+
+Released under the [MIT License](LICENSE). AegisOps is provided `"as-is"` as a beta platform without warranty, SLA, or uptime guarantees. Do not transmit regulated, confidential, or sensitive personal data (such as payment card details, government identification numbers, or medical records) through sample deployments or telemetry payloads.

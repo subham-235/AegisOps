@@ -200,3 +200,7 @@ Verify package contents prior to publishing:
 ```bash
 npm pack --dry-run
 ```
+
+## License & Disclaimer
+
+Released under the [MIT License](LICENSE). This beta SDK is provided `"as-is"` without warranty, SLA, or uptime guarantees. Do not transmit regulated or sensitive personal data (such as payment card details, government identification numbers, or medical records) inside telemetry events, metadata, or breadcrumbs.
