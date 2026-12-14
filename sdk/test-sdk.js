@@ -32,6 +32,7 @@ initAegisOps({
   baseUrl,
   service: 'checkout-sdk-demo',
   environment: 'verification',
+  coalesceWindowMs: 0,
   debug: true,
 });
 

@@ -1,13 +1,43 @@
 import crypto from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import {
+  addBreadcrumb,
+  clearBreadcrumbs,
+  configureBreadcrumbs,
+  getActiveScope,
+  withScope,
+} from './breadcrumbs.js';
+import { createRedactSet, sanitizeEvent } from './sanitizer.js';
+import { createBurstCoalescer, createCircuitBreaker } from './resilience.js';
 
+export const DEFAULT_BASE_URL = 'https://aegisops-6mcp.onrender.com';
 export const VALID_SEVERITIES = new Set(['CRITICAL', 'WARNING', 'INFO']);
+
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 const SDK_KEY_PREFIX = 'sdk_';
+
+let activeProcessHookHandlers = null;
+
+function removeActiveProcessHooks() {
+  if (!activeProcessHookHandlers) {
+    return;
+  }
+  if (activeProcessHookHandlers.onUncaughtException) {
+    process.off('uncaughtException', activeProcessHookHandlers.onUncaughtException);
+  }
+  if (activeProcessHookHandlers.onUnhandledRejection) {
+    process.off('unhandledRejection', activeProcessHookHandlers.onUnhandledRejection);
+  }
+  activeProcessHookHandlers = null;
+}
+
+function isPlainRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 
 function sleep(ms) {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);
-    // Avoid keeping Node.js alive solely for retry backoff timers during shutdown.
     if (typeof timer.unref === 'function') {
       timer.unref();
     }
@@ -31,9 +61,12 @@ function normalizeSeverity(severity) {
   return 'CRITICAL';
 }
 
-function normalizeBaseUrl(baseUrl) {
-  const raw = String(baseUrl || 'http://localhost:8080').trim();
-  return raw.replace(/\/+$/, '');
+function resolveBaseUrl(baseUrl) {
+  const optionUrl = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+  const envUrl =
+    typeof process.env.AEGISOPS_BASE_URL === 'string' ? process.env.AEGISOPS_BASE_URL.trim() : '';
+  const selected = optionUrl || envUrl || DEFAULT_BASE_URL;
+  return selected.replace(/\/+$/, '');
 }
 
 function truncateString(value, maxLength) {
@@ -44,13 +77,6 @@ function truncateString(value, maxLength) {
   return str.length > maxLength ? str.slice(0, maxLength) : str;
 }
 
-/**
- * Produces a deterministic `sdk_<sha256>` idempotency key (68 chars <= server 128-char cap).
- * If a caller supplies a custom `idempotencyKey`, it is hashed deterministically (or kept
- * as-is if already `sdk_<64-hex>`). Otherwise an event nonce is folded in before entering
- * the retry loop so HTTP/network retries reuse the exact same key without duplicating alerts,
- * while separate error occurrences still enqueue distinct jobs.
- */
 function buildIdempotencyKey({ service, severity, message, stack, timestamp, customKey }) {
   if (customKey) {
     const trimmed = String(customKey).trim();
@@ -80,7 +106,6 @@ function computeRetryDelayMs(attempt, baseDelayMs, retryAfterHeader) {
       return Math.min(Math.round(seconds * 1000), 10_000);
     }
   }
-  // Full/half exponential jitter prevents synchronized thundering-herd retries.
   const exponential = baseDelayMs * 2 ** attempt;
   const jitterMultiplier = 0.5 + Math.random() * 0.5;
   return Math.round(exponential * jitterMultiplier);
@@ -88,15 +113,26 @@ function computeRetryDelayMs(attempt, baseDelayMs, retryAfterHeader) {
 
 export class AegisOpsClient {
   constructor(options = {}) {
-    if (!options.apiKey || typeof options.apiKey !== 'string') {
+    const rawApiKey =
+      options.apiKey !== undefined ? options.apiKey : process.env.AEGISOPS_API_KEY;
+    if (!rawApiKey || typeof rawApiKey !== 'string' || !rawApiKey.trim()) {
       throw new Error('AegisOpsClient requires a non-empty `apiKey` option');
     }
 
-    this.apiKey = options.apiKey.trim();
-    this.baseUrl = normalizeBaseUrl(options.baseUrl);
+    this.apiKey = rawApiKey.trim();
+    this.baseUrl = resolveBaseUrl(options.baseUrl);
     this.ingestUrl = `${this.baseUrl}/api/v1/ingest`;
-    this.service = truncateString(options.service || 'unknown-service', 80) || 'unknown-service';
-    this.environment = String(options.environment || process.env.NODE_ENV || 'development');
+    this.service =
+      truncateString(
+        options.service || process.env.AEGISOPS_SERVICE || 'unknown-service',
+        80
+      ) || 'unknown-service';
+    this.environment = String(
+      options.environment ||
+        process.env.AEGISOPS_ENVIRONMENT ||
+        process.env.NODE_ENV ||
+        'development'
+    );
     this.timeoutMs = Number.isFinite(Number(options.timeoutMs))
       ? Math.max(250, Number(options.timeoutMs))
       : 4_000;
@@ -108,11 +144,25 @@ export class AegisOpsClient {
       : 200;
     this.debug = Boolean(options.debug);
     this.onError = typeof options.onError === 'function' ? options.onError : null;
+    this.redactSet = createRedactSet(options.redactKeys);
+    this.beforeSend = typeof options.beforeSend === 'function' ? options.beforeSend : null;
+
+    configureBreadcrumbs({ maxBreadcrumbs: options.maxBreadcrumbs });
+
+    this.coalescer = createBurstCoalescer({
+      windowMs: options.coalesceWindowMs ?? 5_000,
+      maxKeys: options.coalesceMaxKeys ?? 500,
+    });
+
+    this.circuitBreaker = createCircuitBreaker({
+      threshold: options.circuitBreakerThreshold ?? 5,
+      cooldownMs: options.circuitBreakerCooldownMs ?? 30_000,
+    });
 
     this.inFlight = new Set();
     this._globalHooks = null;
 
-    if (options.captureUncaught) {
+    if (Boolean(options.autoCaptureProcessErrors ?? options.captureUncaught)) {
       this.installGlobalHandlers();
     }
   }
@@ -128,7 +178,6 @@ export class AegisOpsClient {
       try {
         this.onError(err, context);
       } catch {
-        // Never let user error callbacks throw inside exception capture paths.
       }
       return;
     }
@@ -137,10 +186,10 @@ export class AegisOpsClient {
     }
   }
 
-  /**
-   * Sends a single event payload with retries, AbortSignal timeouts, and a stable
-   * `sdk_<sha256>` idempotency key in both payload JSON and `Idempotency-Key` header.
-   */
+  getCircuitBreakerState() {
+    return this.circuitBreaker.getState();
+  }
+
   async _sendWithRetries(payload) {
     const idempotencyKey = payload.idempotencyKey;
     const headers = {
@@ -167,6 +216,7 @@ export class AegisOpsClient {
         lastStatus = response.status;
 
         if (response.ok) {
+          this.circuitBreaker.recordOutcome({ ok: true, status: response.status });
           this._logDebug('Alert delivered', {
             status: response.status,
             jobId: data?.jobId || null,
@@ -190,6 +240,7 @@ export class AegisOpsClient {
 
         const isRetryable = RETRYABLE_STATUS_CODES.has(response.status);
         if (!isRetryable || attempt >= this.maxRetries) {
+          this.circuitBreaker.recordOutcome({ ok: false, status: response.status });
           this._reportInternalError(lastError, {
             status: response.status,
             idempotencyKey,
@@ -216,6 +267,7 @@ export class AegisOpsClient {
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
         if (attempt >= this.maxRetries) {
+          this.circuitBreaker.recordOutcome({ ok: false, status: lastStatus });
           this._reportInternalError(lastError, {
             status: lastStatus,
             idempotencyKey,
@@ -241,6 +293,7 @@ export class AegisOpsClient {
       }
     }
 
+    this.circuitBreaker.recordOutcome({ ok: false, status: lastStatus });
     return {
       ok: false,
       status: lastStatus,
@@ -252,16 +305,25 @@ export class AegisOpsClient {
   }
 
   _trackDispatch(payload) {
-    const promise = this._sendWithRetries(payload).finally(() => {
-      this.inFlight.delete(promise);
-    });
+    let settledViaBreaker = false;
+    const promise = this._sendWithRetries(payload)
+      .then((result) => {
+        settledViaBreaker = true;
+        return result;
+      })
+      .catch((err) => {
+        if (!settledViaBreaker) {
+          this.circuitBreaker.recordOutcome({ ok: false, status: null });
+        }
+        throw err;
+      })
+      .finally(() => {
+        this.inFlight.delete(promise);
+      });
     this.inFlight.add(promise);
     return promise;
   }
 
-  /**
-   * Captures a custom operational alert (`CRITICAL`, `WARNING`, or `INFO`).
-   */
   captureAlert({
     message,
     severity = 'WARNING',
@@ -290,34 +352,123 @@ export class AegisOpsClient {
       customKey: idempotencyKey,
     });
 
-    const payload = {
+    const callerMetadata = isPlainRecord(metadata) ? metadata : {};
+    const activeScope = getActiveScope();
+
+    const mergedTags = {
+      ...activeScope.tags,
+      ...(isPlainRecord(callerMetadata.tags) ? callerMetadata.tags : {}),
+    };
+    const mergedExtra = {
+      ...activeScope.extra,
+      ...(isPlainRecord(callerMetadata.extra) ? callerMetadata.extra : {}),
+    };
+    const mergedBreadcrumbs = [
+      ...activeScope.breadcrumbs,
+      ...(Array.isArray(callerMetadata.breadcrumbs) ? callerMetadata.breadcrumbs : []),
+    ];
+
+    const rawMetadata = {
+      environment: this.environment,
+      sdk: 'aegisops-sdk/1.0.0',
+      ...callerMetadata,
+      ...(Object.keys(mergedTags).length > 0 ? { tags: mergedTags } : {}),
+      ...(Object.keys(mergedExtra).length > 0 ? { extra: mergedExtra } : {}),
+      ...(mergedBreadcrumbs.length > 0 ? { breadcrumbs: mergedBreadcrumbs } : {}),
+    };
+
+    const rawPayload = {
       service: resolvedService,
       severity: resolvedSeverity,
       message: resolvedMessage,
       ...(resolvedStack ? { stack: resolvedStack } : {}),
-      metadata: {
-        environment: this.environment,
-        sdk: 'aegisops-sdk/1.0.0',
-        ...(metadata && typeof metadata === 'object' ? metadata : {}),
-      },
+      metadata: rawMetadata,
       timestamp: resolvedTimestamp,
       idempotencyKey: resolvedIdempotencyKey,
     };
 
-    return this._trackDispatch(payload);
+    let eventPayload = sanitizeEvent(rawPayload, this.redactSet);
+
+    if (this.beforeSend) {
+      try {
+        const hookResult = this.beforeSend(eventPayload);
+        if (hookResult === null || hookResult === false) {
+          return Promise.resolve({
+            ok: false,
+            dropped: true,
+            reason: 'beforeSend',
+            status: null,
+            jobId: null,
+            deduplicated: false,
+            idempotencyKey: eventPayload.idempotencyKey,
+          });
+        }
+        if (hookResult && typeof hookResult === 'object') {
+          eventPayload = hookResult;
+        }
+      } catch (err) {
+        this._reportInternalError(err, { phase: 'beforeSend' });
+        return Promise.resolve({
+          ok: false,
+          dropped: true,
+          reason: 'beforeSend_error',
+          error: err?.message || 'beforeSend failed',
+          status: null,
+          jobId: null,
+          deduplicated: false,
+          idempotencyKey: eventPayload.idempotencyKey,
+        });
+      }
+    }
+
+    const coalesceDecision = this.coalescer.shouldDrop({
+      service: eventPayload.service,
+      severity: eventPayload.severity,
+      message: eventPayload.message,
+    });
+    if (coalesceDecision.dropped) {
+      this._logDebug('Dropped duplicate event within coalesce window', {
+        fingerprint: coalesceDecision.fingerprint,
+      });
+      return Promise.resolve({
+        ok: false,
+        dropped: true,
+        coalesced: true,
+        reason: 'coalesced',
+        status: null,
+        jobId: null,
+        deduplicated: true,
+        idempotencyKey: eventPayload.idempotencyKey,
+      });
+    }
+
+    const gate = this.circuitBreaker.canRequest();
+    if (!gate.allowed) {
+      this._logDebug('Short-circuited request while circuit breaker is open', {
+        state: gate.state,
+      });
+      return Promise.resolve({
+        ok: false,
+        dropped: true,
+        circuitOpen: true,
+        reason: 'circuit_breaker_open',
+        status: null,
+        jobId: null,
+        deduplicated: false,
+        idempotencyKey: eventPayload.idempotencyKey,
+      });
+    }
+
+    return this._trackDispatch(eventPayload);
   }
 
-  /**
-   * Captures an Error instance or thrown value and reports its stack trace.
-   */
   captureException(error, context = {}) {
     const normalizedError =
       error instanceof Error
         ? error
         : new Error(typeof error === 'string' ? error : JSON.stringify(error) || 'Unknown error');
 
-    const baseMetadata =
-      context?.metadata && typeof context.metadata === 'object' ? context.metadata : {};
+    const baseMetadata = isPlainRecord(context?.metadata) ? context.metadata : {};
 
     return this.captureAlert({
       service: context.service || this.service,
@@ -334,11 +485,6 @@ export class AegisOpsClient {
     });
   }
 
-  /**
-   * Drop-in Express 4-argument error-handling middleware.
-   * Captures 5xx server failures automatically with HTTP request context before
-   * delegating back to the downstream error handler via `next(err)`.
-   */
   expressErrorHandler({ minStatus = 500 } = {}) {
     const client = this;
     return function aegisOpsExpressErrorHandler(err, req, res, next) {
@@ -365,42 +511,77 @@ export class AegisOpsClient {
     };
   }
 
+  wrapHandler(fn, options = {}) {
+    return wrapHandler(fn, { ...options, client: this });
+  }
+
   installGlobalHandlers() {
-    if (this._globalHooks) {
+    if (this._globalHooks && activeProcessHookHandlers === this._globalHooks) {
       return;
     }
 
+    removeActiveProcessHooks();
+
+    let handlingUncaught = false;
+
     const onUncaughtException = (err) => {
-      void this.captureException(err, {
+      if (handlingUncaught) {
+        return;
+      }
+      handlingUncaught = true;
+
+      process.off('uncaughtException', onUncaughtException);
+      if (activeProcessHookHandlers?.onUncaughtException === onUncaughtException) {
+        activeProcessHookHandlers.onUncaughtException = null;
+      }
+      if (this._globalHooks?.onUncaughtException === onUncaughtException) {
+        this._globalHooks.onUncaughtException = null;
+      }
+
+      const capturePromise = this.captureException(err, {
         severity: 'CRITICAL',
         metadata: { hook: 'uncaughtException', pid: process.pid },
+      });
+
+      Promise.allSettled([capturePromise, this.flush(2_500)]).finally(() => {
+        process.nextTick(() => {
+          throw err;
+        });
       });
     };
 
     const onUnhandledRejection = (reason) => {
-      void this.captureException(reason, {
+      const capturePromise = this.captureException(reason, {
         severity: 'CRITICAL',
         metadata: { hook: 'unhandledRejection', pid: process.pid },
       });
+      void Promise.allSettled([capturePromise, this.flush(2_500)]);
     };
 
     process.on('uncaughtException', onUncaughtException);
     process.on('unhandledRejection', onUnhandledRejection);
-    this._globalHooks = { onUncaughtException, onUnhandledRejection };
+
+    const hooks = { onUncaughtException, onUnhandledRejection };
+    this._globalHooks = hooks;
+    activeProcessHookHandlers = hooks;
   }
 
   unhookGlobalHandlers() {
     if (!this._globalHooks) {
       return;
     }
-    process.off('uncaughtException', this._globalHooks.onUncaughtException);
-    process.off('unhandledRejection', this._globalHooks.onUnhandledRejection);
+    if (this._globalHooks.onUncaughtException) {
+      process.off('uncaughtException', this._globalHooks.onUncaughtException);
+    }
+    if (this._globalHooks.onUnhandledRejection) {
+      process.off('unhandledRejection', this._globalHooks.onUnhandledRejection);
+    }
+    if (activeProcessHookHandlers === this._globalHooks) {
+      activeProcessHookHandlers = null;
+    }
     this._globalHooks = null;
   }
 
-  /**
-   * Waits for all in-flight SDK requests to finish or until `timeoutMs` elapses.
-   */
   async flush(timeoutMs = 5_000) {
     const pending = Array.from(this.inFlight);
     if (pending.length === 0) {
@@ -454,6 +635,7 @@ export function initAegisOps(options = {}) {
   if (defaultClient) {
     defaultClient.unhookGlobalHandlers();
   }
+  removeActiveProcessHooks();
   defaultClient = new AegisOpsClient(options);
   return defaultClient;
 }
@@ -470,11 +652,6 @@ export function captureAlert(payload = {}) {
   return requireDefaultClient().captureAlert(payload);
 }
 
-/**
- * Returns a 4-argument Express error middleware bound dynamically to the active singleton
- * (so `app.use(expressErrorHandler())` works whether `initAegisOps()` ran before or after
- * middleware registration).
- */
 export function expressErrorHandler(options = {}) {
   const minStatus = options?.minStatus ?? 500;
   return function aegisOpsExpressMiddleware(err, req, res, next) {
@@ -485,6 +662,50 @@ export function expressErrorHandler(options = {}) {
   };
 }
 
+export function wrapHandler(fn, options = {}) {
+  if (typeof fn !== 'function') {
+    throw new TypeError('wrapHandler requires a function handler');
+  }
+  const handlerName = options.name || options.handlerName || fn.name || 'anonymous';
+  const scopeData = {
+    tags: {
+      ...(isPlainRecord(options.tags) ? options.tags : {}),
+      handler: handlerName,
+    },
+    extra: {
+      ...(isPlainRecord(options.extra) ? options.extra : {}),
+    },
+  };
+
+  return async function wrappedAegisOpsHandler(...args) {
+    const startMs = performance.now();
+    return withScope(scopeData, async () => {
+      try {
+        return await fn.apply(this, args);
+      } catch (err) {
+        const durationMs = Number((performance.now() - startMs).toFixed(2));
+        const activeClient = options.client || defaultClient;
+        if (activeClient) {
+          const capturePromise = activeClient.captureException(err, {
+            service: options.service,
+            severity: options.severity || 'CRITICAL',
+            metadata: {
+              ...(isPlainRecord(options.metadata) ? options.metadata : {}),
+              handlerName,
+              durationMs,
+            },
+          });
+          if (options.flushOnError === true) {
+            await Promise.allSettled([capturePromise]);
+            await activeClient.flush(options.flushTimeoutMs ?? 2_000);
+          }
+        }
+        throw err;
+      }
+    });
+  };
+}
+
 export async function flush(timeoutMs = 5_000) {
   if (!defaultClient) {
     return { flushed: true, drained: 0, remaining: 0, results: [] };
@@ -492,7 +713,10 @@ export async function flush(timeoutMs = 5_000) {
   return defaultClient.flush(timeoutMs);
 }
 
+export { addBreadcrumb, withScope, getActiveScope, clearBreadcrumbs, configureBreadcrumbs };
+
 export default {
+  DEFAULT_BASE_URL,
   AegisOpsClient,
   VALID_SEVERITIES,
   initAegisOps,
@@ -500,5 +724,8 @@ export default {
   captureException,
   captureAlert,
   expressErrorHandler,
+  wrapHandler,
+  addBreadcrumb,
+  withScope,
   flush,
 };

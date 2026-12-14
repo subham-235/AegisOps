@@ -30,3 +30,5 @@ build/
 coverage/
 load-tests/latest-summary.json
 gsap-skills-main
+brag-output
+.agents/
